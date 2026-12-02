@@ -1,5 +1,6 @@
 """The Huawei Solar integration."""
 
+import asyncio
 from datetime import datetime
 import logging
 
@@ -53,6 +54,7 @@ from .const import (
     OPTIMIZER_UPDATE_INTERVAL,
     POWER_METER_UPDATE_INTERVAL,
     SUB_DEVICE_RETRY_INTERVAL,
+    SUB_DEVICE_SETUP_TIMEOUT,
 )
 from .services import async_setup_services
 from .types import (
@@ -234,9 +236,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: HuaweiSolarConfigEntry) 
         # that follow it, whatever order the slave IDs were entered in.
         for extra_unit_id in sorted(entry.data[CONF_SLAVE_IDS][1:]):
             try:
-                sub_device = await create_sub_device_instance(
-                    primary_device, extra_unit_id
-                )
+                async with asyncio.timeout(SUB_DEVICE_SETUP_TIMEOUT):
+                    sub_device = await create_sub_device_instance(
+                        primary_device, extra_unit_id
+                    )
             except (ConnectionException, ConnectionInterruptedException):
                 # The connection to the primary device is broken: retry the whole setup.
                 raise
@@ -375,7 +378,10 @@ def _async_track_skipped_sub_devices(
     async def _async_check_skipped_sub_devices(_now: datetime) -> None:
         for unit_id in unit_ids:
             try:
-                await create_sub_device_instance(primary_device, unit_id)
+                # Probing holds the primary device's update lock, which pauses its
+                # polling, so don't let a slow device hold it for long.
+                async with asyncio.timeout(SUB_DEVICE_SETUP_TIMEOUT):
+                    await create_sub_device_instance(primary_device, unit_id)
             except (HuaweiSolarException, TimeoutError) as err:
                 _LOGGER.debug(
                     "Device at unit_id %s still does not respond: %r", unit_id, err

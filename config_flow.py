@@ -1329,7 +1329,10 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         if self._reauth_entry:
             self.hass.config_entries.async_update_entry(self._reauth_entry, data=data)
-            await self.hass.config_entries.async_reload(self._reauth_entry.entry_id)
+            # Reload in the background: awaited here, the reload is tied to the HTTP request
+            # behind this flow step and gets cancelled when that request is (proxy timeout,
+            # page closed), which leaves the entry half set up.
+            self.hass.config_entries.async_schedule_reload(self._reauth_entry.entry_id)
             return self.async_abort(reason="reauth_successful")
 
         assert inverter_info
@@ -1339,7 +1342,8 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             self.hass.config_entries.async_update_entry(
                 self._reconfigure_entry, data=data
             )
-            await self.hass.config_entries.async_reload(
+            # See the reauth branch above for why this is not awaited.
+            self.hass.config_entries.async_schedule_reload(
                 self._reconfigure_entry.entry_id
             )
             return self.async_abort(reason="reconfigure_successful")

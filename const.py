@@ -27,6 +27,10 @@ OPTIMIZER_UPDATE_INTERVAL = timedelta(minutes=5)
 # a sub-device that could not be set up is probed this often: each probe of a
 # device that does not answer at all can occupy the Modbus connection for a while
 SUB_DEVICE_RETRY_INTERVAL = timedelta(minutes=10)
+# Upper bound for setting up one extra device (unit ID) behind the primary one. A healthy device
+# answers in a few seconds; one that only answers after timeouts and retries (an SDongle that is
+# struggling) is skipped and retried by the skipped-sub-device check instead of holding up setup.
+SUB_DEVICE_SETUP_TIMEOUT = 60  # seconds
 
 SERVICE_FORCIBLE_CHARGE = "forcible_charge"
 SERVICE_FORCIBLE_DISCHARGE = "forcible_discharge"
