@@ -3,7 +3,8 @@
         "abort": {
             "already_configured": "Device is already configured",
             "reauth_successful": "Re-authentication was successful",
-            "reconfigure_successful": "Re-configuration was successful"
+            "reconfigure_successful": "Re-configuration was successful",
+            "setup_in_progress": "The integration is still starting up. Wait until it has finished loading, then try again."
         },
         "error": {
             "cannot_connect": "Failed to connect",

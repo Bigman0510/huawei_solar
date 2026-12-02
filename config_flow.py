@@ -562,9 +562,12 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Step when user reconfigures the integration."""
         assert "entry_id" in self.context
-        self._reconfigure_entry = self.hass.config_entries.async_get_known_entry(
-            self.context["entry_id"]
-        )
+        entry = self.hass.config_entries.async_get_known_entry(self.context["entry_id"])
+        # The entry has to be unloaded first, which Home Assistant refuses while it is
+        # still being set up (or unloaded). Say so instead of failing with an error.
+        if not entry.state.recoverable:
+            return self.async_abort(reason="setup_in_progress")
+        self._reconfigure_entry = entry
         self._update_config_data_from_entry_data(self._reconfigure_entry.data)  # type: ignore[arg-type]
         await self.hass.config_entries.async_unload(self.context["entry_id"])
         return await self.async_step_setup_connection_type()
