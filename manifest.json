@@ -8,7 +8,8 @@
     "documentation": "https://github.com/wlcrs/huawei_solar/wiki",
     "issue_tracker": "https://github.com/wlcrs/huawei_solar/issues",
     "requirements": [
-        "huawei-solar==3.2.4"
+        "huawei-solar @ git+https://github.com/Bigman0510/huawei-solar-lib@4f5780b3043f3e1104bfb23ea55d0e7b5b31e07c",
+        "tmodbus[async-serial] @ git+https://github.com/Bigman0510/tmodbus@a324810eebb6c54c57f3201ddf40625dd6ae3ebd"
     ],
     "codeowners": [
         "@wlcrs"
