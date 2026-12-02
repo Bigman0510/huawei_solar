@@ -29,6 +29,7 @@ import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigFlowResult
+from homeassistant.core import callback
 from homeassistant.const import (
     CONF_HOST,
     CONF_PASSWORD,
@@ -377,7 +378,12 @@ async def validate_network_setup(
         DeviceException: if the TCP connection was established but the device rejected the
             slave ID (connection closed by remote), or a sub-device could not be reached.
     """
-    client = create_scan_tcp_client(
+    # The user named these unit IDs, so they are expected to exist. Use the regular client
+    # (normal timeout, retries on busy/mismatched replies, quiet period after errors) rather than
+    # the scan client: setting a device up takes dozens of reads, and through an SDongle one slow
+    # or busy reply would otherwise fail the whole validation. A wrong unit ID still ends up as a
+    # DeviceException below; it just takes longer to give up.
+    client = create_tcp_client(
         host=host,
         port=port,
         unit_id=unit_ids[0],
@@ -503,6 +509,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     _reauth_entry: config_entries.ConfigEntry | None = None
     # Only used in reconfigure flows:
     _reconfigure_entry: config_entries.ConfigEntry | None = None
+    _reconfigure_completed = False
 
     # Only used for async_step_network_login
     _inverter_info: dict[str, Any] | None = None
@@ -561,6 +568,23 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._update_config_data_from_entry_data(self._reconfigure_entry.data)  # type: ignore[arg-type]
         await self.hass.config_entries.async_unload(self.context["entry_id"])
         return await self.async_step_setup_connection_type()
+
+    @callback
+    def async_remove(self) -> None:
+        """Load the entry again when a reconfigure flow ends without finishing.
+
+        async_step_reconfigure unloads the entry so the flow can talk to the device on its own.
+        If the flow then fails or the user closes it, nothing else would load the entry again,
+        leaving the integration down until the next restart or a manual reload.
+        """
+        if self._reconfigure_entry is not None and not self._reconfigure_completed:
+            _LOGGER.info(
+                "Reconfigure flow closed before finishing; loading %s again",
+                self._reconfigure_entry.title,
+            )
+            self.hass.config_entries.async_schedule_reload(
+                self._reconfigure_entry.entry_id
+            )
 
     async def async_step_reauth(
         self, config: dict[str, Any] | None = None
@@ -1311,6 +1335,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         assert inverter_info
         self.context["title_placeholders"] = {"name": inverter_info["model_name"]}
         if self._reconfigure_entry:
+            self._reconfigure_completed = True
             self.hass.config_entries.async_update_entry(
                 self._reconfigure_entry, data=data
             )
